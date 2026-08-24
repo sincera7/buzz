@@ -2,6 +2,7 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfm } from "micromark-extension-gfm";
 
+import { messageBodyRendersMarkdown } from "@/features/messages/lib/messageBodyRendering";
 import { formatTimelineMessages } from "@/features/messages/lib/formatTimelineMessages";
 import { getThreadReference } from "@/features/messages/lib/threading";
 import type { UserProfileLookup } from "@/features/profile/lib/identity";
@@ -12,6 +13,7 @@ import { rewriteRelayUrl } from "@/shared/lib/mediaUrl";
 import type { ImageGalleryItem } from "./imageLightbox";
 import { isVideoMedia } from "./mediaEntry";
 import { parseImetaTags } from "./parseImeta";
+import { buzzDeepLinkUrlTransform } from "./utils";
 
 type MarkdownImageNode = {
   alt?: string;
@@ -32,6 +34,7 @@ const MAX_PAGES = 500;
 function markdownImagesForMessage(
   message: ReturnType<typeof formatTimelineMessages>[number],
 ): ImageGalleryItem[] {
+  if (!messageBodyRendersMarkdown(message)) return [];
   if (!message.body.includes("![")) return [];
 
   const imetaByUrl = parseImetaTags(message.tags ?? []);
@@ -70,17 +73,17 @@ function markdownImagesForMessage(
 
   let imageIndex = 0;
   return images.flatMap(({ alt, hidden, identifier, url }) => {
-    const src = url ?? (identifier ? definitions.get(identifier) : undefined);
-    if (!src) return [];
+    const rawSrc =
+      url ?? (identifier ? definitions.get(identifier) : undefined) ?? "";
+    const src = buzzDeepLinkUrlTransform(rawSrc, "src");
     const imeta = imetaByUrl.get(src);
     if (isVideoMedia(src, imeta?.m)) return [];
 
-    // DOM occurrence IDs count image-lightbox triggers. Videos render a
-    // different component and therefore consume no ordinal; hidden spoiler
-    // images still render triggers and must consume one before being filtered.
+    // Even a sanitized image renders a trigger and consumes a DOM ordinal,
+    // although its empty source can never become a navigable gallery item.
     const occurrenceId = `${message.id}:${imageIndex}`;
     imageIndex += 1;
-    if (hidden) return [];
+    if (!src || hidden) return [];
     return [
       {
         alt,

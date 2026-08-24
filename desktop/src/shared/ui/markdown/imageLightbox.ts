@@ -506,7 +506,10 @@ export function visibleImageGalleryForTrigger(
 
   return {
     galleryIndex,
-    galleryItems: galleryItems.length > 1 ? galleryItems : undefined,
+    // Preserve the DOM-derived occurrence identity even for a singleton. The
+    // thread gallery uses that identity to overlay fetched descendants without
+    // duplicating the image that opened the lightbox.
+    galleryItems: galleryItems.length > 0 ? galleryItems : undefined,
   };
 }
 

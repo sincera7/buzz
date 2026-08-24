@@ -39,6 +39,7 @@ import { UserAvatar } from "@/shared/ui/UserAvatar";
 import { useChannelNavigation } from "@/shared/context/ChannelNavigationContext";
 import { parseImetaTags } from "@/shared/ui/markdown/parseImeta";
 import { useMessageEmoji } from "@/features/messages/lib/useMessageEmoji";
+import { messageBodyRendersMarkdown } from "@/features/messages/lib/messageBodyRendering";
 import { parseWaveMessageContent } from "@/features/messages/lib/waveMessage";
 import { resolveSnapshotSharedBy } from "@/features/messages/lib/snapshotSharedBy";
 import { resolveMentionProps } from "@/shared/lib/resolveMentionNames";
@@ -410,16 +411,16 @@ export const MessageRow = React.memo(
             />
           );
         default: {
-          const waveMessage = parseWaveMessageContent(message.body);
-          if (waveMessage) {
-            return (
+          if (!messageBodyRendersMarkdown(message)) {
+            const waveMessage = parseWaveMessageContent(message.body);
+            return waveMessage ? (
               <WaveMessageAttachment
                 channelId={channelId}
                 fallbackText={waveMessage.fallbackText}
                 huddleMemberPubkeys={huddleMemberPubkeys}
                 huddleMemberPubkeysPending={huddleMemberPubkeysPending}
               />
-            );
+            ) : null;
           }
 
           return (
@@ -430,10 +431,8 @@ export const MessageRow = React.memo(
                 emojiOnly &&
                   "text-4xl leading-tight [&_p]:leading-tight [&_img[data-custom-emoji]]:h-[1.45em] [&_img[data-custom-emoji]]:align-middle [&_button:has(img[data-custom-emoji])]:align-middle",
               )}
-              // Only pass the author pubkey for agent-authored messages so
-              // config-nudge cards can authenticate the sender. Uses the
-              // raw event signer (signerPubkey), not a relay-delegated display
-              // author, because the agent itself must have signed the card.
+              // Config-nudge cards authenticate the raw event signer, not a
+              // relay-delegated display author.
               configNudgeAuthorPubkey={getConfigNudgeAuthorPubkey(
                 message,
                 isKnownAgentPubkey,

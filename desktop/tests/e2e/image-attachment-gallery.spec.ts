@@ -563,6 +563,80 @@ test("thread gallery aligns mixed media and collapsed branch order", async ({
   await expect(position).toHaveText("2 / 4");
 });
 
+test("thread gallery preserves a lone reply and excludes diff images", async ({
+  page,
+}) => {
+  await installNoDimImageRoutes(page);
+  await page.goto("/");
+  await page.getByTestId("channel-general").click();
+  await expect(page.getByTestId("chat-title")).toHaveText("general");
+  await waitForMockLiveSubscription(page, "general");
+
+  const timestamp = Math.floor(Date.now() / 1000) - 10;
+  const rootId = await emitMockMessage(
+    page,
+    "singleton gallery root",
+    undefined,
+    timestamp,
+  );
+  const visibleReplyId = await emitMockMessage(
+    page,
+    ["visible reply", `![visible reply image](${NO_DIM_WIDE_URL})`].join("\n"),
+    rootId,
+    timestamp + 1,
+  );
+  await emitMockMessage(
+    page,
+    ["collapsed descendant", `![descendant image](${NO_DIM_SECOND_URL})`].join(
+      "\n",
+    ),
+    visibleReplyId,
+    timestamp + 2,
+  );
+  await emitMockMessage(
+    page,
+    `+![ghost diff image](${NO_DIM_PORTRAIT_URL})`,
+    rootId,
+    timestamp + 3,
+    40008,
+  );
+  await emitMockMessage(
+    page,
+    "![sanitized image](javascript:alert(1))",
+    rootId,
+    timestamp + 4,
+  );
+
+  await page
+    .locator(
+      `[data-testid="message-thread-summary"][data-thread-head-id="${rootId}"]`,
+    )
+    .click();
+  const replies = page
+    .getByTestId("message-thread-panel")
+    .getByTestId("message-thread-replies");
+  await expect(
+    replies
+      .getByTestId("message-row")
+      .filter({ hasText: "collapsed descendant" }),
+  ).toHaveCount(0);
+
+  await replies
+    .getByTestId("message-row")
+    .filter({ hasText: "visible reply" })
+    .getByTestId("message-image-lightbox-trigger")
+    .click();
+
+  const dialog = page.getByRole("dialog");
+  const position = dialog.getByRole("status");
+  await expect(position).toHaveText("1 / 2");
+  await dialog.getByRole("button", { name: "Next image" }).click();
+  await expect(
+    dialog.getByRole("img", { name: "descendant image" }),
+  ).toBeVisible();
+  await expect(position).toHaveText("2 / 2");
+});
+
 test("thread gallery honors spoilers, edits, and deletions", async ({
   page,
 }) => {
