@@ -1,7 +1,9 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 
+import { formatTimelineMessages } from "@/features/messages/lib/formatTimelineMessages";
 import { getThreadReplies } from "@/shared/api/tauri";
 import type { RelayEvent, ThreadCursor } from "@/shared/api/types";
+import remarkSpoilers from "@/shared/lib/remarkSpoilers";
 import { rewriteRelayUrl } from "@/shared/lib/mediaUrl";
 import type { ImageGalleryItem } from "./imageLightbox";
 import { isVideoMedia } from "./mediaEntry";
@@ -18,32 +20,59 @@ type MarkdownImageNode = {
 const PAGE_LIMIT = 200;
 const MAX_PAGES = 500;
 
-function markdownImagesForEvent(event: RelayEvent): ImageGalleryItem[] {
-  if (!event.content.includes("![")) return [];
+function markdownImagesForMessage(
+  message: ReturnType<typeof formatTimelineMessages>[number],
+): ImageGalleryItem[] {
+  if (!message.body.includes("![")) return [];
 
-  const imetaByUrl = parseImetaTags(event.tags);
+  const imetaByUrl = parseImetaTags(message.tags ?? []);
   const definitions = new Map<string, string>();
-  const images: Array<{ alt?: string; identifier?: string; url?: string }> = [];
-  const visit = (node: MarkdownImageNode) => {
+  const images: Array<{
+    alt?: string;
+    hidden: boolean;
+    identifier?: string;
+    url?: string;
+  }> = [];
+  const visit = (node: MarkdownImageNode, hidden = false) => {
+    const hiddenBySpoiler = hidden || node.type === "spoiler";
     if (node.type === "definition" && node.identifier && node.url) {
       if (!definitions.has(node.identifier)) {
         definitions.set(node.identifier, node.url);
       }
     } else if (node.type === "image") {
-      images.push({ alt: node.alt, url: node.url });
+      images.push({ alt: node.alt, hidden: hiddenBySpoiler, url: node.url });
     } else if (node.type === "imageReference") {
-      images.push({ alt: node.alt, identifier: node.identifier });
+      images.push({
+        alt: node.alt,
+        hidden: hiddenBySpoiler,
+        identifier: node.identifier,
+      });
     }
-    node.children?.forEach(visit);
+    node.children?.forEach((child) => {
+      visit(child, hiddenBySpoiler);
+    });
   };
-  visit(fromMarkdown(event.content) as MarkdownImageNode);
+  const tree = fromMarkdown(message.body) as MarkdownImageNode;
+  remarkSpoilers()(tree);
+  visit(tree);
 
-  return images.flatMap(({ alt, identifier, url }) => {
+  return images.flatMap(({ alt, hidden, identifier, url }, imageIndex) => {
+    // Preserve the source occurrence index even for hidden spoilers so this
+    // identity stays aligned with the DOM's per-message trigger ordering.
+    if (hidden) return [];
     const src = url ?? (identifier ? definitions.get(identifier) : undefined);
     if (!src) return [];
     const imeta = imetaByUrl.get(src);
     if (isVideoMedia(src, imeta?.m)) return [];
-    return [{ alt, dim: imeta?.dim, resolvedSrc: rewriteRelayUrl(src), src }];
+    return [
+      {
+        alt,
+        dim: imeta?.dim,
+        occurrenceId: `${message.id}:${imageIndex}`,
+        resolvedSrc: rewriteRelayUrl(src),
+        src,
+      },
+    ];
   });
 }
 
@@ -59,7 +88,13 @@ async function loadThreadImages(
       limit: PAGE_LIMIT,
     });
     events.push(...response.events);
-    if (!response.nextCursor) return events.flatMap(markdownImagesForEvent);
+    if (!response.nextCursor) {
+      // Use the timeline's canonical edit/deletion projection before parsing
+      // markdown. Raw aux events are not messages and must never become slides.
+      return formatTimelineMessages(events, null, undefined, null).flatMap(
+        markdownImagesForMessage,
+      );
+    }
     cursor = response.nextCursor;
   }
   throw new Error(`Thread ${rootId} exceeded the gallery page safety limit.`);
@@ -92,6 +127,14 @@ async function extendThreadImageGallery(
   const channelId = messageRow?.dataset.imageGalleryChannelId;
   if (!rootId || !channelId) return;
 
-  const items = [...localItems, ...(await loadThreadImages(channelId, rootId))];
+  const itemsByOccurrence = new Map(
+    localItems.map((item) => [item.occurrenceId, item] as const),
+  );
+  for (const item of await loadThreadImages(channelId, rootId)) {
+    if (!itemsByOccurrence.has(item.occurrenceId)) {
+      itemsByOccurrence.set(item.occurrenceId, item);
+    }
+  }
+  const items = [...itemsByOccurrence.values()];
   if (items.length > localItems.length) onLoad(items);
 }

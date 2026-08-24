@@ -994,7 +994,7 @@ function ImageZoomOverlay({
 
 export const LinkPreviewImageLightbox =
   createLinkPreviewImageLightbox(ImageZoomOverlay);
-
+/** Controlled plain-button trigger avoids Radix's previous 1-2px hover reflow. */
 function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
   const [lightboxState, setLightboxState] = React.useState<{
     galleryIndex: number;
@@ -1137,7 +1137,6 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
         sourceCornerRadii,
         sourceScope,
       });
-
       if (currentTrigger) {
         openThreadImageGallery(
           currentTrigger,
@@ -1151,11 +1150,10 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
             thumbnailBox: sourceBox,
             thumbnailCornerRadii: sourceCornerRadii,
           },
-          (galleryItems) => {
+          (galleryItems) =>
             setLightboxState((current) =>
               current ? { ...current, galleryItems } : current,
-            );
-          },
+            ),
         );
       }
     },
@@ -1276,6 +1274,7 @@ export function createMarkdownComponents(
 
     const label = getReactNodeText(children);
 
+    // Classify verified agent/team snapshots before generic files.
     const snapshotCard = resolveSnapshotCard(
       href ? imetaByUrl?.get(href) : undefined,
       href,
@@ -1303,6 +1302,7 @@ export function createMarkdownComponents(
       );
     }
 
+    // Render non-media imeta links as download cards; media uses `img`.
     const card = resolveFileCard(
       href ? imetaByUrl?.get(href) : undefined,
       href,
@@ -1693,12 +1693,12 @@ export function createMarkdownComponents(
     },
   } as Components;
 }
-
+/** 16 module-stable variants prevent cached trees capturing mount closures. */
 const MARKDOWN_COMPONENT_SCHEMA_VERSION = "8";
 const markdownComponentsByVariant = new Map<string, MarkdownComponentSet>();
 
 type MarkdownComponentSet = { components: Components; variant: string };
-
+/** One variant partitions both component maps and parse-cache keys. */
 function getMarkdownComponents(
   interactive: boolean,
   leadingInlineContent: boolean,

@@ -32,6 +32,7 @@ export type ImageGalleryDirection = "forward" | "backward";
 export type ImageGalleryItem = {
   alt: string | undefined;
   dim?: string;
+  occurrenceId?: string;
   trigger?: HTMLElement;
   resolvedSrc: string;
   src: string | undefined;
@@ -414,6 +415,15 @@ function imageGalleryItemFromTrigger(
   return {
     alt: trigger.dataset.imageLightboxAlt || undefined,
     dim: trigger.dataset.imageLightboxDim || inferredDim,
+    occurrenceId: (() => {
+      const row = trigger.closest<HTMLElement>("[data-message-id]");
+      const messageId = row?.dataset.messageId;
+      if (!messageId) return undefined;
+      const occurrence = Array.from(
+        row.querySelectorAll<HTMLElement>("[data-image-lightbox-trigger]"),
+      ).indexOf(trigger);
+      return occurrence < 0 ? undefined : `${messageId}:${occurrence}`;
+    })(),
     trigger,
     resolvedSrc,
     src: trigger.dataset.imageLightboxSrc || undefined,

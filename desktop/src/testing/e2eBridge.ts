@@ -5054,6 +5054,7 @@ async function handleGetThreadReplies(
     depth_limit: args.depthLimit ?? 64,
     kinds: [...TIMELINE_KINDS],
     limit: cap,
+    include_aux: true,
   };
   if (args.channelId) {
     filter["#h"] = [args.channelId];
@@ -5073,12 +5074,13 @@ async function handleGetThreadReplies(
   }
 
   let subtree: RelayEvent[];
+  const mockStoreEvents = args.channelId
+    ? getMockMessageStore(args.channelId)
+    : Array.from(mockMessages.values()).flat();
   if (!identity) {
     // Mock store: walk the reply forest transitively from the root so nested
     // replies (reply-to-a-reply) are included, matching thread_metadata depth.
-    const events = args.channelId
-      ? getMockMessageStore(args.channelId)
-      : Array.from(mockMessages.values()).flat();
+    const events = mockStoreEvents;
     const byId = new Map(events.map((event) => [event.id, event]));
     const root = byId.get(args.rootEventId);
     const collected: RelayEvent[] = [];
@@ -5090,7 +5092,7 @@ async function handleGetThreadReplies(
       for (;;) {
         let added = false;
         for (const event of events) {
-          if (included.has(event.id)) {
+          if (included.has(event.id) || !TIMELINE_KINDS.has(event.kind)) {
             continue;
           }
           const ref = getThreadReferenceFromTags(event.tags);
@@ -5148,12 +5150,30 @@ async function handleGetThreadReplies(
           event_id: page[page.length - 1].id,
         }
       : null;
+
+  // Production appends the aux closure after selecting the paged content rows.
+  // Mirror both hops so edits/deletions and delete-of-aux are visible to tests.
+  const pageEvents = [...page];
+  let targetIds = new Set([args.rootEventId, ...page.map((event) => event.id)]);
+  for (const kinds of [
+    CHANNEL_WINDOW_AUX_KINDS,
+    CHANNEL_WINDOW_AUX_DELETION_KINDS,
+  ]) {
+    const aux = mockStoreEvents.filter(
+      (event) =>
+        kinds.has(event.kind) &&
+        event.tags.some((tag) => tag[0] === "e" && targetIds.has(tag[1])),
+    );
+    pageEvents.push(...aux);
+    targetIds = new Set(aux.map((event) => event.id));
+    if (targetIds.size === 0) break;
+  }
   const delayMs = config?.mock?.threadRepliesDelayMs ?? 0;
   if (delayMs > 0) {
     await new Promise((resolve) => window.setTimeout(resolve, delayMs));
   }
 
-  return { events: page, next_cursor: nextCursor };
+  return { events: pageEvents, next_cursor: nextCursor };
 }
 
 const TIMELINE_KINDS = new Set([

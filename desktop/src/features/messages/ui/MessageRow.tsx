@@ -167,6 +167,7 @@ export const MessageRow = React.memo(
     videoReviewCommentRootId?: string;
     videoReviewContext?: VideoReviewContext;
   }) {
+    // Pending sends keep their timestamp instead of collapsing into a headerless group.
     const isDisplayedAsContinuation = isContinuation && !message.pending;
     const [expandedDiffId, setExpandedDiffId] = React.useState<string | null>(
       null,
@@ -929,6 +930,8 @@ export const MessageRow = React.memo(
         </article>
       </div>
     );
+    // Callbacks (onReply, onToggleReaction) intentionally excluded: inline arrows
+    // from parent create new refs every render — including them defeats memo.
   },
   (prev, next) =>
     prev.message.id === next.message.id &&
@@ -940,6 +943,7 @@ export const MessageRow = React.memo(
     prev.message.ownerLabel === next.message.ownerLabel &&
     prev.message.avatarUrl === next.message.avatarUrl &&
     prev.message.accent === next.message.accent &&
+    // Header timestamp and hover gutter derive from createdAt; this row reads neither old `time` value.
     prev.message.createdAt === next.message.createdAt &&
     prev.message.depth === next.message.depth &&
     prev.message.kind === next.message.kind &&
