@@ -109,6 +109,7 @@ import {
   visibleImageGalleryForTrigger,
 } from "./markdown/imageLightbox";
 import { MarkdownTable } from "./markdown/MarkdownTable";
+import { openThreadImageGallery } from "./markdown/threadImageGallery";
 import { ProgressiveImage } from "./markdown/ProgressiveImage";
 import { MessageLinkPill } from "./markdown/MessageLinkPill";
 import { renderCachedMarkdown } from "./markdown/nodeCache";
@@ -994,15 +995,6 @@ function ImageZoomOverlay({
 export const LinkPreviewImageLightbox =
   createLinkPreviewImageLightbox(ImageZoomOverlay);
 
-/**
- * Inline image embed with click-to-zoom lightbox and right-click download.
- *
- * IMPORTANT: the trigger is a plain button that we control ourselves — not
- * Radix's `<Trigger asChild>` cloning onto a wrapper. An earlier version used
- * that pattern and caused a 1-2px layout reflow in the surrounding message
- * body on hover. Keeping the trigger stable and managing the lightbox via
- * React state avoids that repaint.
- */
 function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
   const [lightboxState, setLightboxState] = React.useState<{
     galleryIndex: number;
@@ -1122,13 +1114,14 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
       const sourceScope = triggerRef.current
         ? imageLightboxSourceScopeForTrigger(triggerRef.current)
         : null;
-      const gallery = triggerRef.current
+      const currentTrigger = triggerRef.current;
+      const gallery = currentTrigger
         ? visibleImageGalleryForTrigger(
-            triggerRef.current,
+            currentTrigger,
             {
               alt,
               dim,
-              trigger: triggerRef.current,
+              trigger: currentTrigger,
               resolvedSrc,
               src,
               thumbnailBox: sourceBox,
@@ -1144,6 +1137,27 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
         sourceCornerRadii,
         sourceScope,
       });
+
+      if (currentTrigger) {
+        openThreadImageGallery(
+          currentTrigger,
+          gallery.galleryItems,
+          {
+            alt,
+            dim,
+            trigger: currentTrigger,
+            resolvedSrc,
+            src,
+            thumbnailBox: sourceBox,
+            thumbnailCornerRadii: sourceCornerRadii,
+          },
+          (galleryItems) => {
+            setLightboxState((current) =>
+              current ? { ...current, galleryItems } : current,
+            );
+          },
+        );
+      }
     },
     [alt, dim, resolvedSrc, src],
   );
@@ -1262,7 +1276,6 @@ export function createMarkdownComponents(
 
     const label = getReactNodeText(children);
 
-    // Classify verified agent/team snapshots before generic files.
     const snapshotCard = resolveSnapshotCard(
       href ? imetaByUrl?.get(href) : undefined,
       href,
@@ -1290,7 +1303,6 @@ export function createMarkdownComponents(
       );
     }
 
-    // Render non-media imeta links as download cards; media uses `img`.
     const card = resolveFileCard(
       href ? imetaByUrl?.get(href) : undefined,
       href,
@@ -1682,23 +1694,11 @@ export function createMarkdownComponents(
   } as Components;
 }
 
-/**
- * The component map only varies by the four boolean render flags, so at most
- * sixteen instances ever exist. Module-stable maps mean cached markdown
- * element trees (see ./markdown/nodeCache.ts) never embed per-mount closures.
- */
 const MARKDOWN_COMPONENT_SCHEMA_VERSION = "8";
 const markdownComponentsByVariant = new Map<string, MarkdownComponentSet>();
 
 type MarkdownComponentSet = { components: Components; variant: string };
 
-/**
- * Returns the component map together with the `variant` token that fully
- * identifies it. The token doubles as the variant segment of the parse-cache
- * key (see nodeCache.ts), so the map partitioning and the key partitioning
- * come from one place and cannot drift apart: a new render flag added here
- * automatically partitions the cache too.
- */
 function getMarkdownComponents(
   interactive: boolean,
   leadingInlineContent: boolean,

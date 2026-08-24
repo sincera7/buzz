@@ -145,6 +145,7 @@ export function MessageRowItem({
           channelId={channelId}
           highlighted={false}
           hoverBackground={false}
+          galleryThreadRootId={message.id}
           huddleMemberPubkeys={huddleMemberPubkeys}
           huddleMemberPubkeysPending={huddleMemberPubkeysPending}
           hideAgentAccessBadge={hideAgentAccessBadges}

@@ -81,6 +81,7 @@ export const MessageRow = React.memo(
     highlighted = false,
     highlightDescendantRail = false,
     highlightReplyConnector = false,
+    galleryThreadRootId,
     highlightThreadLineDepths,
     hoverBackground = true,
     huddleMemberPubkeys,
@@ -124,6 +125,7 @@ export const MessageRow = React.memo(
     highlightReplyConnector?: boolean;
     highlightThreadLineDepths?: ReadonlyArray<number>;
     hoverBackground?: boolean;
+    galleryThreadRootId?: string;
     huddleMemberPubkeys?: readonly string[];
     huddleMemberPubkeysPending?: boolean;
     hideAgentAccessBadge?: boolean;
@@ -165,8 +167,6 @@ export const MessageRow = React.memo(
     videoReviewCommentRootId?: string;
     videoReviewContext?: VideoReviewContext;
   }) {
-    // Keep the transient send state with its timestamp rather than collapsing
-    // it into a grouped message row with no header.
     const isDisplayedAsContinuation = isContinuation && !message.pending;
     const [expandedDiffId, setExpandedDiffId] = React.useState<string | null>(
       null,
@@ -896,6 +896,10 @@ export const MessageRow = React.memo(
               ? "-mx-4 rounded-none px-6 before:absolute before:-inset-y-1.5 before:inset-x-0 before:animate-[route-target-highlight-fade_2s_ease-out_forwards] before:bg-primary/10 before:content-[''] motion-reduce:before:animate-none sm:-mx-6 sm:px-8"
               : "",
           )}
+          data-image-gallery-channel-id={
+            (galleryThreadRootId && channelId) || undefined
+          }
+          data-image-gallery-thread-root-id={galleryThreadRootId}
           data-message-id={message.id}
           data-testid="message-row"
           onAnimationEnd={handleEntranceAnimationEnd}
@@ -925,8 +929,6 @@ export const MessageRow = React.memo(
         </article>
       </div>
     );
-    // Callbacks (onReply, onToggleReaction) intentionally excluded: inline arrows
-    // from parent create new refs every render — including them defeats memo.
   },
   (prev, next) =>
     prev.message.id === next.message.id &&
@@ -938,8 +940,6 @@ export const MessageRow = React.memo(
     prev.message.ownerLabel === next.message.ownerLabel &&
     prev.message.avatarUrl === next.message.avatarUrl &&
     prev.message.accent === next.message.accent &&
-    // The header timestamp and hover gutter both derive from createdAt (the
-    // old `time` prop was the same value pre-formatted; this row reads neither).
     prev.message.createdAt === next.message.createdAt &&
     prev.message.depth === next.message.depth &&
     prev.message.kind === next.message.kind &&
@@ -964,6 +964,7 @@ export const MessageRow = React.memo(
     prev.highlightDescendantRail === next.highlightDescendantRail &&
     prev.highlighted === next.highlighted &&
     prev.highlightReplyConnector === next.highlightReplyConnector &&
+    prev.galleryThreadRootId === next.galleryThreadRootId &&
     numberArrayEqual(
       prev.highlightThreadLineDepths,
       next.highlightThreadLineDepths,

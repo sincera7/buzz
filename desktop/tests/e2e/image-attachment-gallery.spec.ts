@@ -386,6 +386,22 @@ test("thread lightbox navigates images across messages", async ({ page }) => {
     `[data-testid="message-thread-summary"][data-thread-head-id="${rootId}"]`,
   );
   await expect(threadSummary).toBeVisible();
+
+  const rootRow = page
+    .getByTestId("message-row")
+    .filter({ hasText: "thread gallery root" })
+    .last();
+  await rootRow.getByTestId("message-image-lightbox-trigger").click();
+  const channelDialog = page.getByRole("dialog");
+  await expect(channelDialog.getByRole("status")).toHaveText("1 / 3");
+  await channelDialog.getByRole("button", { name: "Next image" }).click();
+  await expect(
+    channelDialog.getByRole("img", { name: "reply one" }),
+  ).toBeVisible();
+  await expect(channelDialog.getByRole("status")).toHaveText("2 / 3");
+  await page.keyboard.press("Escape");
+  await expect(channelDialog).toHaveCount(0);
+
   await threadSummary.click();
 
   const panel = page.getByTestId("message-thread-panel");
