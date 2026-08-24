@@ -3,6 +3,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfm } from "micromark-extension-gfm";
 
 import { formatTimelineMessages } from "@/features/messages/lib/formatTimelineMessages";
+import { getThreadReference } from "@/features/messages/lib/threading";
 import type { UserProfileLookup } from "@/features/profile/lib/identity";
 import { getThreadReplies } from "@/shared/api/tauri";
 import type { RelayEvent, ThreadCursor } from "@/shared/api/types";
@@ -67,19 +68,24 @@ function markdownImagesForMessage(
   remarkSpoilers()(tree);
   visit(tree);
 
-  return images.flatMap(({ alt, hidden, identifier, url }, imageIndex) => {
-    // Preserve the source occurrence index even for hidden spoilers so this
-    // identity stays aligned with the DOM's per-message trigger ordering.
-    if (hidden) return [];
+  let imageIndex = 0;
+  return images.flatMap(({ alt, hidden, identifier, url }) => {
     const src = url ?? (identifier ? definitions.get(identifier) : undefined);
     if (!src) return [];
     const imeta = imetaByUrl.get(src);
     if (isVideoMedia(src, imeta?.m)) return [];
+
+    // DOM occurrence IDs count image-lightbox triggers. Videos render a
+    // different component and therefore consume no ordinal; hidden spoiler
+    // images still render triggers and must consume one before being filtered.
+    const occurrenceId = `${message.id}:${imageIndex}`;
+    imageIndex += 1;
+    if (hidden) return [];
     return [
       {
         alt,
         dim: imeta?.dim,
-        occurrenceId: `${message.id}:${imageIndex}`,
+        occurrenceId,
         resolvedSrc: rewriteRelayUrl(src),
         src,
       },
@@ -103,7 +109,7 @@ async function loadThreadImages(
     if (!response.nextCursor) {
       // Use the timeline's canonical edit/deletion projection before parsing
       // markdown. Raw aux events are not messages and must never become slides.
-      return formatTimelineMessages(
+      const messages = formatTimelineMessages(
         events,
         null,
         undefined,
@@ -113,7 +119,38 @@ async function loadThreadImages(
         undefined,
         undefined,
         context.relaySelfPubkey,
-      ).flatMap(markdownImagesForMessage);
+      );
+      const contentEventsById = new Map(
+        events
+          .filter((event) => event.kind === 9 || event.kind === 11)
+          .map((event) => [event.id, event]),
+      );
+      const directChildrenByParentId = new Map<string, typeof messages>();
+      for (const message of messages) {
+        const sourceEvent = contentEventsById.get(message.id);
+        const parentId = sourceEvent
+          ? getThreadReference(sourceEvent.tags).parentId
+          : message.parentId;
+        if (!parentId) continue;
+        const children = directChildrenByParentId.get(parentId) ?? [];
+        children.push(message);
+        directChildrenByParentId.set(parentId, children);
+      }
+      const orderedMessages: typeof messages = [];
+      const visited = new Set<string>();
+      const appendDescendants = (parentId: string) => {
+        for (const message of directChildrenByParentId.get(parentId) ?? []) {
+          if (visited.has(message.id)) continue;
+          visited.add(message.id);
+          orderedMessages.push(message);
+          appendDescendants(message.id);
+        }
+      };
+      appendDescendants(rootId);
+      orderedMessages.push(
+        ...messages.filter((message) => !visited.has(message.id)),
+      );
+      return orderedMessages.flatMap(markdownImagesForMessage);
     }
     cursor = response.nextCursor;
   }
@@ -150,16 +187,38 @@ async function extendThreadImageGallery(
   const channelId = metadataSource?.dataset.imageGalleryChannelId;
   if (!rootId || !channelId) return;
 
-  const itemsByOccurrence = new Map(
+  const localByOccurrence = new Map(
     localItems.map((item) => [item.occurrenceId, item] as const),
   );
-  let changed = false;
-  for (const item of await loadThreadImages(channelId, rootId, context)) {
-    const localItem = itemsByOccurrence.get(item.occurrenceId);
-    if (!localItem || localItem.src !== item.src) {
-      itemsByOccurrence.set(item.occurrenceId, item);
-      changed = true;
-    }
-  }
-  if (changed) onLoad([...itemsByOccurrence.values()]);
+  const fetchedItems = await loadThreadImages(channelId, rootId, context);
+  const rootItems = localItems.filter(
+    (item) =>
+      item.occurrenceId?.startsWith(`${rootId}:`) ||
+      (!item.occurrenceId && item.trigger === trigger),
+  );
+  const authoritativeItems = [
+    ...rootItems,
+    ...fetchedItems.filter(
+      (item) => !item.occurrenceId?.startsWith(`${rootId}:`),
+    ),
+  ];
+  const orderedItems = authoritativeItems.map((item) => {
+    const localItem = localByOccurrence.get(item.occurrenceId);
+    return localItem
+      ? {
+          ...item,
+          thumbnailBox: localItem.thumbnailBox,
+          thumbnailCornerRadii: localItem.thumbnailCornerRadii,
+          trigger: localItem.trigger,
+        }
+      : item;
+  });
+  const unchanged =
+    orderedItems.length === localItems.length &&
+    orderedItems.every(
+      (item, index) =>
+        item.occurrenceId === localItems[index]?.occurrenceId &&
+        item.src === localItems[index]?.src,
+    );
+  if (!unchanged) onLoad(orderedItems);
 }

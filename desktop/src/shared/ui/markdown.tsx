@@ -208,6 +208,15 @@ function ImageZoomOverlay({
   const safeInitialIndex =
     galleryIndex >= 0 && galleryIndex < items.length ? galleryIndex : 0;
   const [currentIndex, setCurrentIndex] = React.useState(safeInitialIndex);
+  const activeOccurrenceRef = React.useRef(
+    items[safeInitialIndex]?.occurrenceId,
+  );
+  React.useLayoutEffect(() => {
+    const authoritativeIndex = items.findIndex(
+      (item) => item.occurrenceId === activeOccurrenceRef.current,
+    );
+    if (authoritativeIndex >= 0) setCurrentIndex(authoritativeIndex);
+  }, [items]);
   const [galleryDirection, setGalleryDirection] =
     React.useState<ImageGalleryDirection>("forward");
   const [phase, setPhase] = React.useState<
@@ -248,7 +257,6 @@ function ImageZoomOverlay({
   const hasNextImage = currentIndex < items.length - 1;
   const canActOnCurrentImage = Boolean(currentItem.src);
   useSmoothCorners(imageFrameSurfaceRef);
-
   const galleryTransitionFilter =
     !prefersReducedMotion && isGalleryNavigating
       ? `blur(${IMAGE_LIGHTBOX_GALLERY_BLUR_PX}px)`
@@ -277,7 +285,6 @@ function ImageZoomOverlay({
     }),
     [galleryTransitionFilter, prefersReducedMotion],
   );
-
   const markControlGesture = React.useCallback(() => {
     suppressCloseUntilRef.current =
       Date.now() + IMAGE_LIGHTBOX_CONTROL_SUPPRESS_CLOSE_MS;
@@ -292,7 +299,6 @@ function ImageZoomOverlay({
       zoomIdleTimerRef.current = null;
     }, IMAGE_LIGHTBOX_TRACKPAD_ZOOM_IDLE_MS);
   }, []);
-
   const setClampedZoom = React.useCallback(
     (nextZoom: number) =>
       setZoomState((current) =>
@@ -311,7 +317,6 @@ function ImageZoomOverlay({
 
   const close = React.useCallback(() => {
     if (closeTimerRef.current != null) return;
-
     if (galleryTransitionTimerRef.current != null) {
       window.clearTimeout(galleryTransitionTimerRef.current);
       galleryTransitionTimerRef.current = null;
@@ -325,7 +330,6 @@ function ImageZoomOverlay({
     );
     setReturnBox(returnTarget.box);
     setReturnCornerRadii(returnTarget.cornerRadii);
-
     if (prefersReducedMotion) {
       setPhase("fading");
       closeTimerRef.current = window.setTimeout(() => {
@@ -333,7 +337,6 @@ function ImageZoomOverlay({
       }, IMAGE_LIGHTBOX_REDUCED_MOTION_MS);
       return;
     }
-
     setPhase("closing");
     fadeTimerRef.current = window.setTimeout(() => {
       setPhase("fading");
@@ -349,7 +352,6 @@ function ImageZoomOverlay({
     sourceCornerRadii,
     sourceScope,
   ]);
-
   const navigateGallery = React.useCallback(
     (nextIndex: number) => {
       if (
@@ -376,9 +378,10 @@ function ImageZoomOverlay({
         zoom: IMAGE_LIGHTBOX_MIN_ZOOM,
         zoomOffset: { x: 0, y: 0 },
       });
+      activeOccurrenceRef.current = items[nextIndex]?.occurrenceId;
       setCurrentIndex(nextIndex);
     },
-    [currentIndex, items.length, markControlGesture, prefersReducedMotion],
+    [currentIndex, items, markControlGesture, prefersReducedMotion],
   );
 
   const goToPreviousImage = React.useCallback(() => {
