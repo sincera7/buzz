@@ -380,7 +380,7 @@ test("thread lightbox navigates images across messages", async ({ page }) => {
     undefined,
     threadTimestamp,
   );
-  await emitMockMessage(
+  const firstReplyId = await emitMockMessage(
     page,
     ["thread gallery reply one", `![reply one](${NO_DIM_WIDE_URL})`].join("\n"),
     rootId,
@@ -391,7 +391,7 @@ test("thread lightbox navigates images across messages", async ({ page }) => {
     ["thread gallery reply two", `![reply two](${NO_DIM_SECOND_URL})`].join(
       "\n",
     ),
-    rootId,
+    firstReplyId,
     threadTimestamp + 2,
   );
 
@@ -420,14 +420,21 @@ test("thread lightbox navigates images across messages", async ({ page }) => {
   const panel = page.getByTestId("message-thread-panel");
   await expect(panel).toBeVisible();
   const replies = panel.getByTestId("message-thread-replies");
-  const finalImage = replies
+  await expect(
+    replies
+      .getByTestId("message-row")
+      .filter({ hasText: "thread gallery reply two" }),
+  ).toHaveCount(0);
+  const firstReplyImage = replies
     .getByTestId("message-row")
-    .filter({ hasText: "thread gallery reply two" })
+    .filter({ hasText: "thread gallery reply one" })
     .getByTestId("message-image-lightbox-trigger");
-  await finalImage.click();
+  await firstReplyImage.click();
 
   const dialog = page.getByRole("dialog");
   const position = dialog.getByRole("status");
+  await expect(position).toHaveText("2 / 3");
+  await dialog.getByRole("button", { name: "Next image" }).click();
   await expect(dialog.locator(`img[src="${NO_DIM_SECOND_URL}"]`)).toBeVisible();
   await expect(position).toHaveText("3 / 3");
   await expect(position).toHaveAttribute("aria-label", "Image 3 of 3");
@@ -475,8 +482,9 @@ test("thread lightbox navigates images across messages", async ({ page }) => {
   ).toBeLessThan(2);
   await expect(dialog).toHaveCount(0);
 
-  await finalImage.click();
-  await expect(position).toHaveText("3 / 3");
+  await firstReplyImage.click();
+  await expect(position).toHaveText("2 / 3");
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowLeft");
   await expect(position).toHaveText("2 / 3");
 
@@ -510,30 +518,40 @@ test("thread gallery honors spoilers, edits, and deletions", async ({
     rootId,
     timestamp + 1,
   );
+  await emitMockMessage(
+    page,
+    [
+      "| empty | image |",
+      "| --- | --- |",
+      `| || | ![table image](${NO_DIM_PORTRAIT_URL}) |`,
+    ].join("\n"),
+    rootId,
+    timestamp + 2,
+  );
   const editedReplyId = await emitMockMessage(
     page,
     `![obsolete](${NO_DIM_PORTRAIT_URL})`,
     rootId,
-    timestamp + 2,
+    timestamp + 3,
   );
   await emitMockMessage(
     page,
     `![replacement](${NO_DIM_SECOND_URL})`,
     editedReplyId,
-    timestamp + 3,
+    timestamp + 4,
     40003,
   );
   const deletedReplyId = await emitMockMessage(
     page,
     `![deleted](${NO_DIM_PORTRAIT_URL})`,
     rootId,
-    timestamp + 4,
+    timestamp + 5,
   );
   await emitMockMessage(
     page,
     "deleted",
     undefined,
-    timestamp + 5,
+    timestamp + 6,
     5,
     undefined,
     [["e", deletedReplyId]],
@@ -546,7 +564,9 @@ test("thread gallery honors spoilers, edits, and deletions", async ({
   await rootRow.getByTestId("message-image-lightbox-trigger").click();
 
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("status")).toHaveText("1 / 2");
+  await expect(dialog.getByRole("status")).toHaveText("1 / 3");
+  await dialog.getByRole("button", { name: "Next image" }).click();
+  await expect(dialog.getByRole("img", { name: "table image" })).toBeVisible();
   await dialog.getByRole("button", { name: "Next image" }).click();
   await expect(dialog.getByRole("img", { name: "replacement" })).toBeVisible();
   await expect(dialog.getByRole("img", { name: "secret" })).toHaveCount(0);

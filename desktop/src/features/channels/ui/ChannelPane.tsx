@@ -11,6 +11,7 @@ import { ComposerTimeoutBanner } from "@/features/moderation/ui/ComposerTimeoutB
 import { useTimeoutState } from "@/features/moderation/lib/timeoutStore";
 import { isModerationDm } from "@/features/moderation/lib/moderationDm";
 import { useRelaySelfQuery } from "@/features/moderation/hooks";
+import { provideThreadImageGallery } from "@/shared/ui/markdown/threadImageGalleryContext";
 import { DropZoneOverlay } from "@/features/messages/ui/ComposerAttachments";
 import { MessageThreadPanel } from "@/features/messages/ui/MessageThreadPanel";
 import { MessageThreadPanelSkeleton } from "@/features/messages/ui/MessageThreadPanelSkeleton";
@@ -250,18 +251,16 @@ export const ChannelPane = React.memo(function ChannelPane({
     },
     [onEdit, currentPubkey],
   );
-
   const timeoutState = useTimeoutState();
   // A moderation DM (1:1 with the relay identity) is read-only for the member;
   // only DMs pay for the NIP-11 `self` lookup. Fails open: no `relaySelf` →
   // ordinary DM, composer enabled.
-  const relaySelfQuery = useRelaySelfQuery(activeChannel?.channelType === "dm");
+  const relaySelfQuery = useRelaySelfQuery(activeChannel !== null);
   const isModerationDmChannel = isModerationDm(
     activeChannel ?? null,
     currentPubkey,
     relaySelfQuery.data,
   );
-
   const isComposerDisabled =
     !activeChannel?.isMember ||
     activeChannel.archivedAt !== null ||
@@ -281,7 +280,6 @@ export const ChannelPane = React.memo(function ChannelPane({
     for (const agent of activityAgents) {
       pubkeys.add(agent.pubkey.toLowerCase());
     }
-
     return pubkeys;
   }, [activityAgents, agentPubkeys, agentSessionAgents]);
   const handleSendMessage = React.useCallback(
@@ -590,7 +588,7 @@ export const ChannelPane = React.memo(function ChannelPane({
   });
   const timelineReplyHandler =
     activeChannel?.archivedAt || isHuddleTranscript ? undefined : onOpenThread;
-  return (
+  return provideThreadImageGallery(
     <div
       className="relative flex min-h-0 min-w-0 flex-1 flex-row overflow-hidden"
       style={isHuddleTranscript ? HUDDLE_TRANSCRIPT_ROOT_STYLE : undefined}
@@ -1005,6 +1003,7 @@ export const ChannelPane = React.memo(function ChannelPane({
           })()
         ) : null}
       </AnimatePresence>
-    </div>
+    </div>,
+    { profiles, relaySelfPubkey: relaySelfQuery.data },
   );
 });

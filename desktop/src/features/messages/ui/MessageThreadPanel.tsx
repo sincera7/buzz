@@ -511,7 +511,9 @@ export function MessageThreadPanel({
           join only after the thread UI renders them. */}
       <div
         className={cn(hasConstrainedColumn && THREAD_PANEL_COLUMN_CLASS)}
+        data-image-gallery-channel-id={channelId ?? undefined}
         data-image-gallery-scope="thread"
+        data-image-gallery-thread-root-id={threadHead.id}
         ref={threadContentRef}
         style={
           hasConstrainedColumn ? { maxWidth: columnMaxWidthPx } : undefined

@@ -5113,11 +5113,15 @@ async function handleGetThreadReplies(
   } else {
     // Config mode: exercise the real bridge thread path over /query.
     const events = await relayQuery(config, [filter]);
+    const contentEvents = events.filter((event) =>
+      TIMELINE_KINDS.has(event.kind),
+    );
+    const cursorEvent = contentEvents[contentEvents.length - 1];
     const nextCursor =
-      events.length >= cap
+      contentEvents.length >= cap && cursorEvent
         ? {
-            created_at: events[events.length - 1].created_at,
-            event_id: events[events.length - 1].id,
+            created_at: cursorEvent.created_at,
+            event_id: cursorEvent.id,
           }
         : null;
     return { events, next_cursor: nextCursor };

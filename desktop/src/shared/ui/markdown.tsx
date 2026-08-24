@@ -110,6 +110,7 @@ import {
 } from "./markdown/imageLightbox";
 import { MarkdownTable } from "./markdown/MarkdownTable";
 import { openThreadImageGallery } from "./markdown/threadImageGallery";
+import { useThreadImageGalleryContext } from "./markdown/threadImageGalleryContext";
 import { ProgressiveImage } from "./markdown/ProgressiveImage";
 import { MessageLinkPill } from "./markdown/MessageLinkPill";
 import { renderCachedMarkdown } from "./markdown/nodeCache";
@@ -134,7 +135,6 @@ import {
   MarkdownVideoPlayer,
   VideoReviewMarkdownContext,
 } from "./markdown/MarkdownVideoPlayer";
-
 type ImageBlockProps = {
   alt: string | undefined;
   dim?: string;
@@ -142,7 +142,6 @@ type ImageBlockProps = {
   src: string | undefined;
   thumbSrc?: string;
 };
-
 type WebKitGestureLikeEvent = Event & {
   scale?: number;
 };
@@ -996,6 +995,7 @@ export const LinkPreviewImageLightbox =
   createLinkPreviewImageLightbox(ImageZoomOverlay);
 /** Controlled plain-button trigger avoids Radix's previous 1-2px hover reflow. */
 function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
+  const threadImageGalleryContext = useThreadImageGalleryContext();
   const [lightboxState, setLightboxState] = React.useState<{
     galleryIndex: number;
     galleryItems?: ImageGalleryItem[];
@@ -1150,6 +1150,7 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
             thumbnailBox: sourceBox,
             thumbnailCornerRadii: sourceCornerRadii,
           },
+          threadImageGalleryContext,
           (galleryItems) =>
             setLightboxState((current) =>
               current ? { ...current, galleryItems } : current,
@@ -1157,7 +1158,7 @@ function ImageBlock({ alt, dim, resolvedSrc, src, thumbSrc }: ImageBlockProps) {
         );
       }
     },
-    [alt, dim, resolvedSrc, src],
+    [alt, dim, resolvedSrc, src, threadImageGalleryContext],
   );
 
   const handleImageTriggerClick = () => {

@@ -1,6 +1,9 @@
+import { gfmFromMarkdown } from "mdast-util-gfm";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfm } from "micromark-extension-gfm";
 
 import { formatTimelineMessages } from "@/features/messages/lib/formatTimelineMessages";
+import type { UserProfileLookup } from "@/features/profile/lib/identity";
 import { getThreadReplies } from "@/shared/api/tauri";
 import type { RelayEvent, ThreadCursor } from "@/shared/api/types";
 import remarkSpoilers from "@/shared/lib/remarkSpoilers";
@@ -15,6 +18,11 @@ type MarkdownImageNode = {
   identifier?: string;
   type: string;
   url?: string;
+};
+
+type ThreadImageGalleryContext = {
+  profiles?: UserProfileLookup;
+  relaySelfPubkey?: string | null;
 };
 
 const PAGE_LIMIT = 200;
@@ -52,7 +60,10 @@ function markdownImagesForMessage(
       visit(child, hiddenBySpoiler);
     });
   };
-  const tree = fromMarkdown(message.body) as MarkdownImageNode;
+  const tree = fromMarkdown(message.body, {
+    extensions: [gfm()],
+    mdastExtensions: [gfmFromMarkdown()],
+  }) as MarkdownImageNode;
   remarkSpoilers()(tree);
   visit(tree);
 
@@ -79,6 +90,7 @@ function markdownImagesForMessage(
 async function loadThreadImages(
   channelId: string,
   rootId: string,
+  context: ThreadImageGalleryContext,
 ): Promise<ImageGalleryItem[]> {
   const events: RelayEvent[] = [];
   let cursor: ThreadCursor | null = null;
@@ -91,9 +103,17 @@ async function loadThreadImages(
     if (!response.nextCursor) {
       // Use the timeline's canonical edit/deletion projection before parsing
       // markdown. Raw aux events are not messages and must never become slides.
-      return formatTimelineMessages(events, null, undefined, null).flatMap(
-        markdownImagesForMessage,
-      );
+      return formatTimelineMessages(
+        events,
+        null,
+        undefined,
+        null,
+        context.profiles,
+        undefined,
+        undefined,
+        undefined,
+        context.relaySelfPubkey,
+      ).flatMap(markdownImagesForMessage);
     }
     cursor = response.nextCursor;
   }
@@ -104,11 +124,13 @@ export function openThreadImageGallery(
   trigger: HTMLElement,
   localItems: ImageGalleryItem[] | undefined,
   fallbackItem: ImageGalleryItem,
+  context: ThreadImageGalleryContext,
   onLoad: (items: ImageGalleryItem[]) => void,
 ): void {
   void extendThreadImageGallery(
     trigger,
     localItems ?? [fallbackItem],
+    context,
     onLoad,
   ).catch(() => {
     // The local image remains usable when the thread query fails.
@@ -118,23 +140,26 @@ export function openThreadImageGallery(
 async function extendThreadImageGallery(
   trigger: HTMLElement,
   localItems: ImageGalleryItem[],
+  context: ThreadImageGalleryContext,
   onLoad: (items: ImageGalleryItem[]) => void,
 ): Promise<void> {
-  const messageRow = trigger.closest<HTMLElement>(
-    "[data-testid='message-row']",
-  );
-  const rootId = messageRow?.dataset.imageGalleryThreadRootId;
-  const channelId = messageRow?.dataset.imageGalleryChannelId;
+  const metadataSource =
+    trigger.closest<HTMLElement>("[data-image-gallery-thread-root-id]") ??
+    trigger.closest<HTMLElement>("[data-image-gallery-scope]");
+  const rootId = metadataSource?.dataset.imageGalleryThreadRootId;
+  const channelId = metadataSource?.dataset.imageGalleryChannelId;
   if (!rootId || !channelId) return;
 
   const itemsByOccurrence = new Map(
     localItems.map((item) => [item.occurrenceId, item] as const),
   );
-  for (const item of await loadThreadImages(channelId, rootId)) {
-    if (!itemsByOccurrence.has(item.occurrenceId)) {
+  let changed = false;
+  for (const item of await loadThreadImages(channelId, rootId, context)) {
+    const localItem = itemsByOccurrence.get(item.occurrenceId);
+    if (!localItem || localItem.src !== item.src) {
       itemsByOccurrence.set(item.occurrenceId, item);
+      changed = true;
     }
   }
-  const items = [...itemsByOccurrence.values()];
-  if (items.length > localItems.length) onLoad(items);
+  if (changed) onLoad([...itemsByOccurrence.values()]);
 }

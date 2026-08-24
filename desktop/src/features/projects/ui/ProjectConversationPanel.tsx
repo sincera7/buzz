@@ -25,6 +25,7 @@ import { getEventById } from "@/shared/api/tauri";
 import type { RelayEvent, RespondToMode } from "@/shared/api/types";
 import { useIsThreadPanelOverlay } from "@/shared/hooks/use-mobile";
 import { Button } from "@/shared/ui/button";
+import { provideThreadImageGallery } from "@/shared/ui/markdown/threadImageGalleryContext";
 
 const EMPTY_PERSONA_LOOKUP = new Map<string, string>();
 const EMPTY_RESPOND_TO_LOOKUP = new Map<string, RespondToMode>();
@@ -248,45 +249,48 @@ export function ProjectConversationPanel({
 
   if (canShowThread && activeChannel && panelData.threadHead) {
     return wrapProjectConversationPane(
-      <MessageThreadPanel
-        {...layoutProps}
-        activityAccessoryVisible={false}
-        channel={activeChannel}
-        channelId={activeChannel.id}
-        channelName={activeChannel.name}
-        currentPubkey={identityQuery.data?.pubkey}
-        disabled={isComposerDisabled}
-        isSending={sendMessageMutation.isPending}
-        onCancelReply={() => setReplyTargetId(rootId)}
-        onClose={onClose}
-        onExpandReplies={handleExpandReplies}
-        onScrollTargetResolved={() => setScrollTargetId(null)}
-        onSelectReplyTarget={(message) => setReplyTargetId(message.id)}
-        onSend={handleSend}
-        onToggleReaction={
-          isComposerDisabled
-            ? undefined
-            : async (message, emoji, remove) => {
-                await toggleReactionMutation.mutateAsync({
-                  emoji,
-                  eventId: message.id,
-                  remove,
-                });
-              }
-        }
-        profiles={profiles}
-        replyTargetMessage={panelData.replyTargetMessage}
-        scrollTargetId={scrollTargetId}
-        threadHead={panelData.threadHead}
-        threadReplies={panelData.visibleReplies}
-        threadRepliesPending={threadRepliesQuery.isPending}
-        threadRepliesError={threadRepliesQuery.isError}
-        onRetryThreadReplies={() => {
-          void threadRepliesQuery.refetch();
-        }}
-        threadTypingPubkeys={[]}
-        widthPx={widthPx}
-      />,
+      provideThreadImageGallery(
+        <MessageThreadPanel
+          {...layoutProps}
+          activityAccessoryVisible={false}
+          channel={activeChannel}
+          channelId={activeChannel.id}
+          channelName={activeChannel.name}
+          currentPubkey={identityQuery.data?.pubkey}
+          disabled={isComposerDisabled}
+          isSending={sendMessageMutation.isPending}
+          onCancelReply={() => setReplyTargetId(rootId)}
+          onClose={onClose}
+          onExpandReplies={handleExpandReplies}
+          onScrollTargetResolved={() => setScrollTargetId(null)}
+          onSelectReplyTarget={(message) => setReplyTargetId(message.id)}
+          onSend={handleSend}
+          onToggleReaction={
+            isComposerDisabled
+              ? undefined
+              : async (message, emoji, remove) => {
+                  await toggleReactionMutation.mutateAsync({
+                    emoji,
+                    eventId: message.id,
+                    remove,
+                  });
+                }
+          }
+          profiles={profiles}
+          replyTargetMessage={panelData.replyTargetMessage}
+          scrollTargetId={scrollTargetId}
+          threadHead={panelData.threadHead}
+          threadReplies={panelData.visibleReplies}
+          threadRepliesPending={threadRepliesQuery.isPending}
+          threadRepliesError={threadRepliesQuery.isError}
+          onRetryThreadReplies={() => {
+            void threadRepliesQuery.refetch();
+          }}
+          threadTypingPubkeys={[]}
+          widthPx={widthPx}
+        />,
+        { profiles },
+      ),
       {
         canResetWidth,
         isOverlay,
