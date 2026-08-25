@@ -13,6 +13,8 @@ import {
   imageLightboxSourceScopeForTrigger,
   visibleImageGalleryForTrigger,
 } from "./imageLightbox";
+import { openThreadImageGallery } from "./threadImageGallery";
+import { useThreadImageGalleryContext } from "./threadImageGalleryContext";
 
 type ImageZoomOverlayProps = {
   alt: string | undefined;
@@ -30,6 +32,7 @@ export function createLinkPreviewImageLightbox(
   ImageZoomOverlay: ComponentType<ImageZoomOverlayProps>,
 ): ComponentType<LinkPreviewImageLightboxProps> {
   return function LinkPreviewImageLightbox({ alt, children, className, src }) {
+    const threadImageGalleryContext = useThreadImageGalleryContext();
     const [lightboxState, setLightboxState] = useState<{
       galleryIndex: number;
       galleryItems?: ImageGalleryItem[];
@@ -54,17 +57,19 @@ export function createLinkPreviewImageLightbox(
         image.naturalWidth > 0 && image.naturalHeight > 0
           ? `${image.naturalWidth}x${image.naturalHeight}`
           : undefined;
+      const fallbackItem: ImageGalleryItem = {
+        alt,
+        dim,
+        trigger,
+        resolvedSrc: src,
+        src: undefined,
+        thumbnailBox: sourceBox,
+        thumbnailCornerRadii: sourceCornerRadii,
+      };
       const gallery = visibleImageGalleryForTrigger(
         trigger,
-        {
-          alt,
-          dim,
-          trigger,
-          resolvedSrc: src,
-          src: undefined,
-          thumbnailBox: sourceBox,
-          thumbnailCornerRadii: sourceCornerRadii,
-        },
+        fallbackItem,
+
         sourceScope,
       );
 
@@ -75,6 +80,16 @@ export function createLinkPreviewImageLightbox(
         sourceCornerRadii,
         sourceScope,
       });
+      openThreadImageGallery(
+        trigger,
+        gallery.galleryItems,
+        fallbackItem,
+        threadImageGalleryContext,
+        (galleryItems) =>
+          setLightboxState((current) =>
+            current ? { ...current, galleryItems } : current,
+          ),
+      );
     };
 
     return (

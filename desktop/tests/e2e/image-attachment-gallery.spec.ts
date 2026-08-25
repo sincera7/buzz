@@ -837,17 +837,20 @@ test("thread gallery preserves revealed spoilers, preview images, and suppresses
   await spoiler.click();
   await expect(spoiler).toHaveAttribute("data-revealed", "true");
   await expect(reply.locator("[data-image-lightbox-trigger]")).toHaveCount(3);
-  await spoiler.getByTestId("message-image-lightbox-trigger").click();
+  await reply.getByRole("button", { name: /Zoom image: Preview from/ }).click();
 
   const dialog = page.getByRole("dialog");
   const position = dialog.getByRole("status");
-  await expect(position).toHaveText("2 / 3");
+  await expect(position).toHaveText("3 / 3");
+  await expect(dialog.locator(`img[src*="${IMAGE_SHAS[2]}"]`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Previous image" }).click();
   await expect(
     dialog.getByRole("img", { name: "revealed image" }),
   ).toBeVisible();
-  await dialog.getByRole("button", { name: "Next image" }).click();
-  await expect(dialog.locator(`img[src*="${IMAGE_SHAS[2]}"]`)).toBeVisible();
-  await expect(position).toHaveText("3 / 3");
+  await expect(position).toHaveText("2 / 3");
+  await dialog.getByRole("button", { name: "Previous image" }).click();
+  await expect(dialog.getByRole("img", { name: "body image" })).toBeVisible();
+  await expect(position).toHaveText("1 / 3");
   await expect(
     dialog.getByRole("img", { name: "ghost nudge image" }),
   ).toHaveCount(0);
