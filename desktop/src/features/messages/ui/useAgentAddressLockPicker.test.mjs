@@ -146,7 +146,7 @@ test("toggling an addressed agent keeps autocomplete open and removes the lock",
   );
 });
 
-test("selecting an already addressed agent from the explicit picker pulses its badge", async () => {
+test("selecting an already addressed agent from the explicit picker inserts a one-time mention", async () => {
   const { act, renderHook } = await import("@testing-library/react");
   const { useAgentAddressLockPicker } = await import(
     "./useAgentAddressLockPicker.ts"
@@ -155,14 +155,12 @@ test("selecting an already addressed agent from the explicit picker pulses its b
   const addedPubkeys = [];
   const pulsedPubkeys = [];
   const mentions = {
-    cancelMentionAutocomplete: () => {},
-    getDraftMentionRefs: () => [],
     getMentionDisplayName: () => "Agent Ada",
-    isInlineMentionSelection: () => false,
-    insertMention: () => {
-      throw new Error("an already addressed agent must not be inserted");
-    },
-    mentionStartIndex: 5,
+    insertMention: () => ({
+      replaceFromOffset: 5,
+      replaceToOffset: 5,
+      insertText: "@Agent Ada ",
+    }),
   };
   const audience = {
     pubkeys: ["agent-pubkey"],
@@ -190,9 +188,15 @@ test("selecting an already addressed agent from the explicit picker pulses its b
     });
   });
 
-  assert.deepEqual(appliedEdits, []);
+  assert.deepEqual(appliedEdits, [
+    {
+      replaceFromOffset: 5,
+      replaceToOffset: 5,
+      insertText: "@Agent Ada ",
+    },
+  ]);
   assert.deepEqual(addedPubkeys, []);
-  assert.deepEqual(pulsedPubkeys, ["agent-pubkey"]);
+  assert.deepEqual(pulsedPubkeys, []);
 });
 
 test("selecting an agent from a typed query leaves the inline mention for send", async () => {
@@ -255,7 +259,7 @@ test("selecting an agent from a typed query leaves the inline mention for send",
   assert.equal(result.current.announcement, "");
 });
 
-test("selecting an agent from the explicit picker auto-addresses it", async () => {
+test("selecting an agent from the explicit picker inserts a one-time mention", async () => {
   const { act, renderHook } = await import("@testing-library/react");
   const { useAgentAddressLockPicker } = await import(
     "./useAgentAddressLockPicker.ts"
@@ -264,14 +268,12 @@ test("selecting an agent from the explicit picker auto-addresses it", async () =
   const addedPubkeys = [];
   const pulsedPubkeys = [];
   const mentions = {
-    cancelMentionAutocomplete: () => {},
-    getDraftMentionRefs: () => [],
     getMentionDisplayName: () => "Agent Ada",
-    isInlineMentionSelection: () => false,
-    insertMention: () => {
-      throw new Error("explicit picker selections must become addressing");
-    },
-    mentionStartIndex: 5,
+    insertMention: () => ({
+      replaceFromOffset: 5,
+      replaceToOffset: 5,
+      insertText: "@Agent Ada ",
+    }),
   };
   const audience = {
     pubkeys: [],
@@ -299,13 +301,16 @@ test("selecting an agent from the explicit picker auto-addresses it", async () =
     });
   });
 
-  assert.deepEqual(appliedEdits, []);
-  assert.deepEqual(addedPubkeys, ["agent-pubkey"]);
-  assert.deepEqual(pulsedPubkeys, ["agent-pubkey"]);
-  assert.equal(
-    result.current.announcement,
-    "Automatically mentioning Agent Ada",
-  );
+  assert.deepEqual(appliedEdits, [
+    {
+      replaceFromOffset: 5,
+      replaceToOffset: 5,
+      insertText: "@Agent Ada ",
+    },
+  ]);
+  assert.deepEqual(addedPubkeys, []);
+  assert.deepEqual(pulsedPubkeys, []);
+  assert.equal(result.current.announcement, "");
 });
 
 test("selecting an explicitly unpinned agent inserts a mention until send", async () => {

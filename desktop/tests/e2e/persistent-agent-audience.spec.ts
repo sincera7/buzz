@@ -174,6 +174,45 @@ test("Tab keeps a manually selected agent as an inline mention", async ({
   ).toHaveCount(0);
 });
 
+test("the mention picker inserts separately targeted agent instructions", async ({
+  page,
+}) => {
+  await installAudienceFixtures(page);
+  await openGeneral(page);
+
+  const composer = channelComposer(page);
+  const input = composer.getByTestId("message-input");
+  const pickerTrigger = composer.locator("[data-mention-picker-trigger]");
+
+  await pickerTrigger.click();
+  await composer
+    .getByTestId("mention-autocomplete")
+    .getByRole("button", { name: "Mention Morgarita", exact: true })
+    .click();
+  await input.type("review A, ");
+  await pickerTrigger.click();
+  await composer
+    .getByTestId("mention-autocomplete")
+    .getByRole("button", { name: "Mention Vogue", exact: true })
+    .click();
+  await input.type("review B");
+
+  await expect(input).toHaveText("@Morgarita review A, @Vogue review B");
+  await expect(
+    composer.getByTestId(`composer-address-lock-${AGENT_A}`),
+  ).toHaveCount(0);
+  await expect(
+    composer.getByTestId(`composer-address-lock-${AGENT_B}`),
+  ).toHaveCount(0);
+
+  await input.press("Enter");
+  await expect
+    .poll(() =>
+      readOutgoingMentionPubkeys(page, "@Morgarita review A, @Vogue review B"),
+    )
+    .toEqual(expect.arrayContaining([AGENT_A, AGENT_B]));
+});
+
 test("primary+Shift+Enter opens the picker, then pins the highlighted agent", async ({
   page,
 }) => {
