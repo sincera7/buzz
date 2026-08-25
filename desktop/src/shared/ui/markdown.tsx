@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import type { Components } from "react-markdown";
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { toast } from "sonner";
 
 import { useAppNavigation } from "@/app/navigation/useAppNavigation";
 import { requestOpenSnapshotImport } from "@/features/agents/openSnapshotImportFromUrlEvent";
@@ -14,7 +13,6 @@ import {
   type ParsedMessageLink,
 } from "@/features/messages/lib/messageLink";
 import { UserProfilePopover } from "@/features/profile/ui/UserProfilePopover";
-import { invokeTauri } from "@/shared/api/tauri";
 import { useChannelNavigation } from "@/shared/context/ChannelNavigationContext";
 import { cn } from "@/shared/lib/cn";
 import { parseEntityLink } from "@/shared/lib/entityLink";
@@ -44,6 +42,7 @@ import {
 } from "./markdownUtils";
 import { ImageMosaic } from "./markdown/ImageMosaic";
 import { ImageGalleryStatus } from "./markdown/ImageGalleryStatus";
+import { copyImageToClipboard, downloadImage } from "./markdown/imageActions";
 import { ImageLightboxZoomControls } from "./markdown/ImageLightboxZoomControls";
 import {
   CODE_BLOCK_CLASS,
@@ -145,26 +144,6 @@ type ImageBlockProps = {
 type WebKitGestureLikeEvent = Event & {
   scale?: number;
 };
-
-function copyImageToClipboard(src: string | undefined) {
-  if (!src) return;
-  invokeTauri("copy_image_to_clipboard", { url: src })
-    .then(() => {
-      toast.success("Copied to clipboard");
-    })
-    .catch((err: unknown) => {
-      const msg = err instanceof Error ? err.message : "Copy failed";
-      toast.error(msg);
-    });
-}
-
-function downloadImage(src: string | undefined) {
-  if (!src) return;
-  invokeTauri("download_image", { url: src }).catch((err: unknown) => {
-    const msg = err instanceof Error ? err.message : "Download failed";
-    toast.error(msg);
-  });
-}
 
 function ImageZoomOverlay({
   alt,

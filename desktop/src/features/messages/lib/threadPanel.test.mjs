@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  buildCompleteThreadReplies,
   buildDescendantStatsByMessageId,
   buildMainTimelineEntries,
   buildThreadPanelData,
@@ -36,6 +37,47 @@ function message(overrides) {
     ...overrides,
   };
 }
+
+test("buildCompleteThreadReplies returns canonical depth-first descendants", () => {
+  const root = message({ id: "root", createdAt: 1 });
+  const branch = message({ id: "branch", parentId: "root", createdAt: 2 });
+  const sibling = message({ id: "sibling", parentId: "root", createdAt: 3 });
+  const child = message({ id: "child", parentId: "branch", createdAt: 4 });
+  const grandchild = message({
+    id: "grandchild",
+    parentId: "child",
+    createdAt: 5,
+  });
+
+  assert.deepEqual(
+    buildCompleteThreadReplies(
+      [root, branch, sibling, child, grandchild],
+      "root",
+    ).map((entry) => entry.id),
+    ["branch", "child", "grandchild", "sibling"],
+  );
+});
+
+test("buildCompleteThreadReplies excludes orphans and terminates malformed cycles", () => {
+  const root = message({ id: "root", createdAt: 1 });
+  const child = message({ id: "child", parentId: "root", createdAt: 2 });
+  const cycleA = message({ id: "cycle-a", parentId: "cycle-b", createdAt: 3 });
+  const cycleB = message({ id: "cycle-b", parentId: "cycle-a", createdAt: 4 });
+  const orphan = message({ id: "orphan", parentId: "missing", createdAt: 5 });
+  const malformedRoot = message({
+    id: "root",
+    parentId: "child",
+    createdAt: 6,
+  });
+
+  assert.deepEqual(
+    buildCompleteThreadReplies(
+      [root, child, cycleA, cycleB, orphan, malformedRoot],
+      "root",
+    ).map((entry) => entry.id),
+    ["child"],
+  );
+});
 
 test("buildMainTimelineEntries includes broadcast replies", () => {
   const root = message({ id: "root", createdAt: 1 });

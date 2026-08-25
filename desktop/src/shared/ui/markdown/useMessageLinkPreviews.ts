@@ -30,6 +30,29 @@ export function mergeMessageLinkPreviews(
   });
 }
 
+export function resolveMessageLinkPreviews({
+  content,
+  interactive,
+  linkPreviewTags,
+  linkPreviewsSuppressed,
+  relayOrigin,
+}: {
+  content: string;
+  interactive: boolean;
+  linkPreviewTags?: readonly (readonly string[])[];
+  linkPreviewsSuppressed: boolean;
+  relayOrigin: string | null;
+}): ResolvedLinkPreview[] {
+  if (!interactive || linkPreviewsSuppressed) return [];
+  const candidates = extractSupportedLinkPreviews(content, relayOrigin);
+  const snapshots = parseLinkPreviewSnapshots(
+    linkPreviewTags,
+    content,
+    relayOrigin,
+  );
+  return mergeMessageLinkPreviews(candidates, snapshots);
+}
+
 export function useMessageLinkPreviews({
   content,
   interactive,
@@ -43,25 +66,21 @@ export function useMessageLinkPreviews({
   linkPreviewsSuppressed: boolean;
   relayOrigin: string | null;
 }): ResolvedLinkPreview[] {
-  const linkPreviewCandidates = React.useMemo(
+  return React.useMemo(
     () =>
-      interactive && !linkPreviewsSuppressed
-        ? extractSupportedLinkPreviews(content, relayOrigin)
-        : [],
-    [content, interactive, linkPreviewsSuppressed, relayOrigin],
+      resolveMessageLinkPreviews({
+        content,
+        interactive,
+        linkPreviewTags,
+        linkPreviewsSuppressed,
+        relayOrigin,
+      }),
+    [
+      content,
+      interactive,
+      linkPreviewTags,
+      linkPreviewsSuppressed,
+      relayOrigin,
+    ],
   );
-  return React.useMemo(() => {
-    const snapshots =
-      interactive && !linkPreviewsSuppressed
-        ? parseLinkPreviewSnapshots(linkPreviewTags, content, relayOrigin)
-        : [];
-    return mergeMessageLinkPreviews(linkPreviewCandidates, snapshots);
-  }, [
-    content,
-    interactive,
-    linkPreviewCandidates,
-    linkPreviewTags,
-    linkPreviewsSuppressed,
-    relayOrigin,
-  ]);
 }

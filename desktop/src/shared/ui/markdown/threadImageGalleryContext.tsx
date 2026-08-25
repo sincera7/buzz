@@ -1,11 +1,14 @@
 import * as React from "react";
 
 import type { UserProfileLookup } from "@/features/profile/lib/identity";
+import type { TimelineMessage } from "@/features/messages/types";
 
 export type ThreadImageGalleryContextValue = {
   knownAgentPubkeys?: ReadonlySet<string>;
+  messages?: readonly TimelineMessage[];
   profiles?: UserProfileLookup;
-  relaySelfPubkey?: string | null;
+  relayOrigin?: string | null;
+  rootId?: string | null;
 };
 
 const ThreadImageGalleryContext =

@@ -13,6 +13,7 @@ import { useTimeoutState } from "@/features/moderation/lib/timeoutStore";
 import { isModerationDm } from "@/features/moderation/lib/moderationDm";
 import { useRelaySelfQuery } from "@/features/moderation/hooks";
 import { provideThreadImageGallery } from "@/shared/ui/markdown/threadImageGalleryContext";
+import { useThreadImageGalleryValue } from "@/shared/ui/markdown/useThreadImageGalleryValue";
 import { DropZoneOverlay } from "@/features/messages/ui/ComposerAttachments";
 import { MessageThreadPanel } from "@/features/messages/ui/MessageThreadPanel";
 import { MessageThreadPanelSkeleton } from "@/features/messages/ui/MessageThreadPanelSkeleton";
@@ -49,7 +50,10 @@ import {
   WelcomeComposerGuidanceLayer,
 } from "@/features/channels/ui/WelcomeComposerBanner";
 import { useWelcomeComposerBanner } from "@/features/channels/ui/useWelcomeComposerBanner";
-import { mentionsKnownAgent } from "@/features/channels/ui/ChannelPane.helpers";
+import {
+  findLastOwnEditable,
+  mentionsKnownAgent,
+} from "@/features/channels/ui/ChannelPane.helpers";
 import { HuddleStartingView, HuddleTranscriptIntro } from "@/features/huddle";
 import { useChannelIntro } from "@/features/channels/ui/useChannelIntro";
 import type { ChannelPaneProps } from "@/features/channels/ui/ChannelPane.types";
@@ -60,7 +64,6 @@ import { Button } from "@/shared/ui/button";
 import { useRenderScopedReactionHydration } from "@/features/messages/lib/useRenderScopedReactionHydration";
 import type { TimelineMessage } from "@/features/messages/types";
 import { isWelcomeExperienceChannel as isWelcomeExperience } from "@/features/onboarding/welcome";
-import { KIND_SYSTEM_MESSAGE } from "@/shared/constants/kinds";
 import { useIsThreadPanelOverlay } from "@/shared/hooks/use-mobile";
 import { channelChrome } from "@/shared/layout/chromeLayout";
 import { cn } from "@/shared/lib/cn";
@@ -232,26 +235,6 @@ export const ChannelPane = React.memo(function ChannelPane({
   const isEditInThread = editTarget?.isThreadReply === true;
   const mainEditTarget = editTarget && !isEditInThread ? editTarget : null;
   const threadEditTarget = editTarget && isEditInThread ? editTarget : null;
-  const findLastOwnEditable = React.useCallback(
-    (candidates: TimelineMessage[]): TimelineMessage | null => {
-      if (!onEdit || !currentPubkey) return null;
-      let best: TimelineMessage | null = null;
-      for (const message of candidates) {
-        if (
-          message.kind === KIND_SYSTEM_MESSAGE ||
-          message.pubkey !== currentPubkey ||
-          message.pending
-        ) {
-          continue;
-        }
-        if (!best || message.createdAt >= best.createdAt) {
-          best = message;
-        }
-      }
-      return best;
-    },
-    [onEdit, currentPubkey],
-  );
   const timeoutState = useTimeoutState();
   // A moderation DM (1:1 with the relay identity) is read-only for the member;
   // only DMs pay for the NIP-11 `self` lookup. Fails open: no `relaySelf` →
@@ -283,6 +266,13 @@ export const ChannelPane = React.memo(function ChannelPane({
     agentSessionAgents,
     communityKnownAgentPubkeys,
   ]);
+  const threadImageGalleryValue = useThreadImageGalleryValue({
+    additionalMessages: threadAllMessages,
+    knownAgentPubkeys,
+    messages,
+    profiles,
+    rootId: threadHeadMessage?.id ?? null,
+  });
   const handleSendMessage = React.useCallback(
     async (
       content: string,
@@ -500,18 +490,23 @@ export const ChannelPane = React.memo(function ChannelPane({
   const handleEditLastOwnMainMessage = React.useCallback((): boolean => {
     const target = findLastOwnEditable(
       mainTimelineEntries.map((entry) => entry.message),
+      onEdit ? currentPubkey : undefined,
     );
     return target ? handleRoutedEdit(target) : false;
-  }, [findLastOwnEditable, handleRoutedEdit, mainTimelineEntries]);
+  }, [currentPubkey, handleRoutedEdit, mainTimelineEntries, onEdit]);
   const handleEditLastOwnThreadMessage = React.useCallback((): boolean => {
     const scope: TimelineMessage[] = [];
     if (threadHeadMessage) scope.push(threadHeadMessage);
     for (const entry of threadMessages) scope.push(entry.message);
-    const target = findLastOwnEditable(scope);
+    const target = findLastOwnEditable(
+      scope,
+      onEdit ? currentPubkey : undefined,
+    );
     return target ? handleRoutedEdit(target) : false;
   }, [
-    findLastOwnEditable,
+    currentPubkey,
     handleRoutedEdit,
+    onEdit,
     threadHeadMessage,
     threadMessages,
   ]);
@@ -1004,6 +999,6 @@ export const ChannelPane = React.memo(function ChannelPane({
         ) : null}
       </AnimatePresence>
     </div>,
-    { knownAgentPubkeys, profiles, relaySelfPubkey: relaySelfQuery.data },
+    threadImageGalleryValue,
   );
 });

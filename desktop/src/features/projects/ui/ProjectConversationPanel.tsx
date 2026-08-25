@@ -27,6 +27,7 @@ import type { RelayEvent, RespondToMode } from "@/shared/api/types";
 import { useIsThreadPanelOverlay } from "@/shared/hooks/use-mobile";
 import { Button } from "@/shared/ui/button";
 import { provideThreadImageGallery } from "@/shared/ui/markdown/threadImageGalleryContext";
+import { useThreadImageGalleryValue } from "@/shared/ui/markdown/useThreadImageGalleryValue";
 
 const EMPTY_PERSONA_LOOKUP = new Map<string, string>();
 const EMPTY_RESPOND_TO_LOOKUP = new Map<string, RespondToMode>();
@@ -240,6 +241,12 @@ export function ProjectConversationPanel({
     },
     [activeChannel, replyTargetId, rootId, sendMessageMutation.mutateAsync],
   );
+  const threadImageGalleryValue = useThreadImageGalleryValue({
+    knownAgentPubkeys,
+    messages: panelData.messages,
+    profiles,
+    rootId,
+  });
   const handleExpandReplies = React.useCallback((message: TimelineMessage) => {
     setExpandedReplyIds((current) => {
       const next = new Set(current);
@@ -291,7 +298,7 @@ export function ProjectConversationPanel({
           threadTypingPubkeys={[]}
           widthPx={widthPx}
         />,
-        { knownAgentPubkeys, profiles },
+        threadImageGalleryValue,
       ),
       {
         canResetWidth,

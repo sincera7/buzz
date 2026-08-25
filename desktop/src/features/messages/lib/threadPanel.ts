@@ -357,6 +357,27 @@ function appendExpandedReplies(params: {
   }
 }
 
+export function buildCompleteThreadReplies(
+  messages: readonly TimelineMessage[],
+  openThreadHeadId: string,
+): TimelineMessage[] {
+  const directChildrenByParentId = buildDirectChildrenByParentId([...messages]);
+  const ordered: TimelineMessage[] = [];
+  // Seed the root so malformed/self-referential parent tags cannot reinsert
+  // the thread head as one of its own descendants.
+  const visited = new Set<string>([openThreadHeadId]);
+  const appendDescendants = (parentId: string) => {
+    for (const message of directChildrenByParentId.get(parentId) ?? []) {
+      if (visited.has(message.id)) continue;
+      visited.add(message.id);
+      ordered.push(message);
+      appendDescendants(message.id);
+    }
+  };
+  appendDescendants(openThreadHeadId);
+  return ordered;
+}
+
 function buildVisibleThreadReplies(params: {
   openThreadHeadId: string;
   directChildrenByParentId: Map<string, TimelineMessage[]>;
