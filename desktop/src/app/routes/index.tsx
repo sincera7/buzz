@@ -2,6 +2,7 @@ import * as React from "react";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { useAppNavigation } from "@/app/navigation/useAppNavigation";
+import { BestieFeedView } from "@/features/bestie/ui/BestieFeedView";
 import { useChannelsQuery } from "@/features/channels/hooks";
 import { HomeScreen } from "@/features/home/ui/HomeScreen";
 import {
@@ -15,6 +16,7 @@ type HomeRouteSearch = {
   profile?: string;
   profileTab?: string;
   profileView?: string;
+  view?: "bestie";
 };
 
 function validateHomeSearch(search: Record<string, unknown>): HomeRouteSearch {
@@ -35,6 +37,7 @@ function validateHomeSearch(search: Record<string, unknown>): HomeRouteSearch {
       typeof search.profileView === "string" && search.profileView.length > 0
         ? search.profileView
         : undefined,
+    view: search.view === "bestie" ? "bestie" : undefined,
   };
 }
 
@@ -44,6 +47,8 @@ export const Route = createFileRoute("/")({
 });
 
 function HomeRouteComponent() {
+  const navigate = Route.useNavigate();
+  const { view } = Route.useSearch();
   const { goChannel } = useAppNavigation();
   const channelsQuery = useChannelsQuery();
   const identityQuery = useIdentityQuery();
@@ -89,6 +94,14 @@ function HomeRouteComponent() {
   React.useEffect(() => {
     openPendingWelcomeChannel(availableChannelIds);
   }, [availableChannelIds, openPendingWelcomeChannel]);
+
+  if (view === "bestie") {
+    return (
+      <BestieFeedView
+        onOpenInbox={() => void navigate({ search: {}, to: "/" })}
+      />
+    );
+  }
 
   return (
     <HomeScreen
