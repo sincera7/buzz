@@ -2,6 +2,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Hash, LogIn } from "lucide-react";
 import { AnimatePresence } from "motion/react";
+import { useKnownAgentPubkeys } from "@/features/agents/useKnownAgentPubkeys";
 import { useAppNavigation } from "@/app/navigation/useAppNavigation";
 import { useMediaUpload } from "@/features/messages/lib/useMediaUpload";
 import { ComposerDockBackdrop } from "@/features/messages/ui/ComposerDockBackdrop";
@@ -268,20 +269,20 @@ export const ChannelPane = React.memo(function ChannelPane({
     timeoutState.active ||
     isModerationDmChannel ||
     isSending;
+  const communityKnownAgentPubkeys = useKnownAgentPubkeys();
   const knownAgentPubkeys = React.useMemo(() => {
-    const pubkeys = new Set<string>();
-
-    for (const pubkey of agentPubkeys ?? []) {
-      pubkeys.add(pubkey.toLowerCase());
-    }
-    for (const agent of agentSessionAgents) {
+    const pubkeys = new Set(communityKnownAgentPubkeys);
+    for (const pubkey of agentPubkeys ?? []) pubkeys.add(pubkey.toLowerCase());
+    for (const agent of agentSessionAgents)
       pubkeys.add(agent.pubkey.toLowerCase());
-    }
-    for (const agent of activityAgents) {
-      pubkeys.add(agent.pubkey.toLowerCase());
-    }
+    for (const agent of activityAgents) pubkeys.add(agent.pubkey.toLowerCase());
     return pubkeys;
-  }, [activityAgents, agentPubkeys, agentSessionAgents]);
+  }, [
+    activityAgents,
+    agentPubkeys,
+    agentSessionAgents,
+    communityKnownAgentPubkeys,
+  ]);
   const handleSendMessage = React.useCallback(
     async (
       content: string,
@@ -298,7 +299,6 @@ export const ChannelPane = React.memo(function ChannelPane({
         isActiveWelcomeChannel &&
         (containsWelcomePersonaMention(content) ||
           mentionsKnownAgent(mentionPubkeys, knownAgentPubkeys));
-
       messageTimelineRef.current?.scrollToBottomOnNextUpdate();
       await onSendMessage(
         content,
@@ -1004,6 +1004,6 @@ export const ChannelPane = React.memo(function ChannelPane({
         ) : null}
       </AnimatePresence>
     </div>,
-    { profiles, relaySelfPubkey: relaySelfQuery.data },
+    { knownAgentPubkeys, profiles, relaySelfPubkey: relaySelfQuery.data },
   );
 });

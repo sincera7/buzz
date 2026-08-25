@@ -3,6 +3,7 @@ import * as React from "react";
 import type { UserProfileLookup } from "@/features/profile/lib/identity";
 
 export type ThreadImageGalleryContextValue = {
+  knownAgentPubkeys?: ReadonlySet<string>;
   profiles?: UserProfileLookup;
   relaySelfPubkey?: string | null;
 };

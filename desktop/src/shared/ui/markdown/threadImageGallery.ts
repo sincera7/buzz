@@ -2,6 +2,7 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfm } from "micromark-extension-gfm";
 
+import { getConfigNudgeAuthorPubkey } from "@/features/messages/ui/configNudgeAuthPubkey";
 import { messageBodyRendersMarkdown } from "@/features/messages/lib/messageBodyRendering";
 import { formatTimelineMessages } from "@/features/messages/lib/formatTimelineMessages";
 import { getThreadReference } from "@/features/messages/lib/threading";
@@ -9,6 +10,8 @@ import type { UserProfileLookup } from "@/features/profile/lib/identity";
 import { getThreadReplies } from "@/shared/api/tauri";
 import type { RelayEvent, ThreadCursor } from "@/shared/api/types";
 import remarkSpoilers from "@/shared/lib/remarkSpoilers";
+import { computeConfigNudge } from "@/shared/lib/computeConfigNudge";
+import { normalizePubkey } from "@/shared/lib/pubkey";
 import { rewriteRelayUrl } from "@/shared/lib/mediaUrl";
 import type { ImageGalleryItem } from "./imageLightbox";
 import { isVideoMedia } from "./mediaEntry";
@@ -24,6 +27,7 @@ type MarkdownImageNode = {
 };
 
 type ThreadImageGalleryContext = {
+  knownAgentPubkeys?: ReadonlySet<string>;
   profiles?: UserProfileLookup;
   relaySelfPubkey?: string | null;
 };
@@ -31,10 +35,33 @@ type ThreadImageGalleryContext = {
 const PAGE_LIMIT = 200;
 const MAX_PAGES = 500;
 
+type ThreadImageGallerySlot = ImageGalleryItem & {
+  hidden: boolean;
+};
+
+type LoadedThreadImages = {
+  messageIds: string[];
+  slots: ThreadImageGallerySlot[];
+};
+
 function markdownImagesForMessage(
   message: ReturnType<typeof formatTimelineMessages>[number],
-): ImageGalleryItem[] {
+  context: ThreadImageGalleryContext,
+): ThreadImageGallerySlot[] {
   if (!messageBodyRendersMarkdown(message)) return [];
+  const isKnownAgentPubkey = (pubkey: string) => {
+    const normalized = normalizePubkey(pubkey);
+    return (
+      context.knownAgentPubkeys?.has(normalized) === true ||
+      context.profiles?.[normalized]?.isAgent === true
+    );
+  };
+  const configNudgeAuthorPubkey = getConfigNudgeAuthorPubkey(
+    message,
+    isKnownAgentPubkey,
+  );
+  if (computeConfigNudge(message.body, true, configNudgeAuthorPubkey))
+    return [];
   if (!message.body.includes("![")) return [];
 
   const imetaByUrl = parseImetaTags(message.tags ?? []);
@@ -79,15 +106,15 @@ function markdownImagesForMessage(
     const imeta = imetaByUrl.get(src);
     if (isVideoMedia(src, imeta?.m)) return [];
 
-    // Even a sanitized image renders a trigger and consumes a DOM ordinal,
-    // although its empty source can never become a navigable gallery item.
+    // Even hidden or sanitized images consume a DOM ordinal. Keep the slot so
+    // a locally revealed spoiler can be restored without disturbing order.
     const occurrenceId = `${message.id}:${imageIndex}`;
     imageIndex += 1;
-    if (!src || hidden) return [];
     return [
       {
         alt,
         dim: imeta?.dim,
+        hidden: hidden || !src,
         occurrenceId,
         resolvedSrc: rewriteRelayUrl(src),
         src,
@@ -100,7 +127,7 @@ async function loadThreadImages(
   channelId: string,
   rootId: string,
   context: ThreadImageGalleryContext,
-): Promise<ImageGalleryItem[]> {
+): Promise<LoadedThreadImages> {
   const events: RelayEvent[] = [];
   let cursor: ThreadCursor | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -153,7 +180,12 @@ async function loadThreadImages(
       orderedMessages.push(
         ...messages.filter((message) => !visited.has(message.id)),
       );
-      return orderedMessages.flatMap(markdownImagesForMessage);
+      return {
+        messageIds: orderedMessages.map((message) => message.id),
+        slots: orderedMessages.flatMap((message) =>
+          markdownImagesForMessage(message, context),
+        ),
+      };
     }
     cursor = response.nextCursor;
   }
@@ -191,31 +223,63 @@ async function extendThreadImageGallery(
   if (!rootId || !channelId) return;
 
   const localByOccurrence = new Map(
-    localItems.map((item) => [item.occurrenceId, item] as const),
+    localItems.flatMap((item) =>
+      item.occurrenceId ? [[item.occurrenceId, item] as const] : [],
+    ),
   );
-  const fetchedItems = await loadThreadImages(channelId, rootId, context);
+  const { messageIds, slots } = await loadThreadImages(
+    channelId,
+    rootId,
+    context,
+  );
+  const slotsByMessageId = new Map<string, ThreadImageGallerySlot[]>();
+  for (const slot of slots) {
+    const messageId = slot.occurrenceId?.split(":", 1)[0];
+    if (!messageId) continue;
+    const messageSlots = slotsByMessageId.get(messageId) ?? [];
+    messageSlots.push(slot);
+    slotsByMessageId.set(messageId, messageSlots);
+  }
+  const localItemsByMessageId = new Map<string, ImageGalleryItem[]>();
+  for (const item of localItems) {
+    const messageId = item.occurrenceId?.split(":", 1)[0];
+    if (!messageId) continue;
+    const messageItems = localItemsByMessageId.get(messageId) ?? [];
+    messageItems.push(item);
+    localItemsByMessageId.set(messageId, messageItems);
+  }
   const rootItems = localItems.filter(
     (item) =>
       item.occurrenceId?.startsWith(`${rootId}:`) ||
       (!item.occurrenceId && item.trigger === trigger),
   );
-  const authoritativeItems = [
-    ...rootItems,
-    ...fetchedItems.filter(
-      (item) => !item.occurrenceId?.startsWith(`${rootId}:`),
-    ),
-  ];
-  const orderedItems = authoritativeItems.map((item) => {
-    const localItem = localByOccurrence.get(item.occurrenceId);
-    return localItem
-      ? {
-          ...item,
-          thumbnailBox: localItem.thumbnailBox,
-          thumbnailCornerRadii: localItem.thumbnailCornerRadii,
-          trigger: localItem.trigger,
-        }
-      : item;
+  const replyItems = messageIds.flatMap((messageId) => {
+    const messageSlots = slotsByMessageId.get(messageId) ?? [];
+    const slotOccurrenceIds = new Set(
+      messageSlots.map((item) => item.occurrenceId),
+    );
+    const projectedItems = messageSlots.flatMap((item) => {
+      const localItem = item.occurrenceId
+        ? localByOccurrence.get(item.occurrenceId)
+        : undefined;
+      if (item.hidden) return localItem ? [localItem] : [];
+      return [
+        localItem
+          ? {
+              ...item,
+              thumbnailBox: localItem.thumbnailBox,
+              thumbnailCornerRadii: localItem.thumbnailCornerRadii,
+              trigger: localItem.trigger,
+            }
+          : item,
+      ];
+    });
+    const renderedOnlyItems = (
+      localItemsByMessageId.get(messageId) ?? []
+    ).filter((item) => !slotOccurrenceIds.has(item.occurrenceId));
+    return [...projectedItems, ...renderedOnlyItems];
   });
+  const orderedItems = [...rootItems, ...replyItems];
   const unchanged =
     orderedItems.length === localItems.length &&
     orderedItems.every(

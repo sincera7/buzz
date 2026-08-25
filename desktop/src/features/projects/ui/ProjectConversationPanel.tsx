@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 
+import { useKnownAgentPubkeys } from "@/features/agents/useKnownAgentPubkeys";
 import { useAppNavigation } from "@/app/navigation/useAppNavigation";
 import {
   useChannelMembersQuery,
@@ -109,6 +110,7 @@ export function ProjectConversationPanel({
   const profilesQuery = useUsersBatchQuery(profilePubkeys, {
     enabled: profilePubkeys.length > 0,
   });
+  const knownAgentPubkeys = useKnownAgentPubkeys();
   const profiles = profilesQuery.data?.profiles;
   const [expandedReplyIds, setExpandedReplyIds] = React.useState<Set<string>>(
     () => new Set(),
@@ -289,7 +291,7 @@ export function ProjectConversationPanel({
           threadTypingPubkeys={[]}
           widthPx={widthPx}
         />,
-        { profiles },
+        { knownAgentPubkeys, profiles },
       ),
       {
         canResetWidth,

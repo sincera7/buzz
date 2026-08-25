@@ -43,9 +43,18 @@ async function emitMockMessage(
   kind?: number,
   id?: string,
   extraTags?: string[][],
+  pubkey?: string,
 ): Promise<string> {
   const eventId = await page.evaluate(
-    ({ body, createdAt: timestamp, eventId, eventKind, parent, tags }) => {
+    ({
+      body,
+      createdAt: timestamp,
+      eventId,
+      eventKind,
+      parent,
+      tags,
+      authorPubkey,
+    }) => {
       const event = (
         window as Window & {
           __BUZZ_E2E_EMIT_MOCK_MESSAGE__?: (input: {
@@ -55,6 +64,7 @@ async function emitMockMessage(
             parentEventId?: string;
             kind?: number;
             id?: string;
+            pubkey?: string;
             extraTags?: string[][];
           }) => { id?: string } | undefined;
         }
@@ -65,6 +75,7 @@ async function emitMockMessage(
         parentEventId: parent,
         kind: eventKind,
         id: eventId,
+        pubkey: authorPubkey,
         extraTags: tags,
       });
       return event?.id ?? null;
@@ -76,6 +87,7 @@ async function emitMockMessage(
       eventKind: kind,
       parent: parentEventId,
       tags: extraTags,
+      authorPubkey: pubkey,
     },
   );
 
@@ -713,6 +725,132 @@ test("thread gallery honors spoilers, edits, and deletions", async ({
   await expect(dialog.getByRole("img", { name: "secret" })).toHaveCount(0);
   await expect(dialog.getByRole("img", { name: "obsolete" })).toHaveCount(0);
   await expect(dialog.getByRole("img", { name: "deleted" })).toHaveCount(0);
+});
+
+test("thread gallery preserves revealed spoilers, preview images, and suppresses nudges", async ({
+  page,
+}) => {
+  const agentPubkey =
+    "554cef57437abac34522ac2c9f0490d685b72c80478cf9f7ed6f9570ee8624ea";
+  const previewUrl = "https://github.com/block/buzz/pull/6705";
+  await installMockBridge(page, {
+    relayAgents: [{ name: "gallery-agent", pubkey: agentPubkey }],
+    uploadDescriptors: [
+      {
+        url: `http://localhost:3000/media/${IMAGE_SHAS[2]}.png`,
+        sha256: IMAGE_SHAS[2],
+        size: 3456,
+        type: "image/png",
+        uploaded: Math.floor(Date.now() / 1000),
+        dim: "140x140",
+        filename: "preview.png",
+      },
+    ],
+  });
+  await installNoDimImageRoutes(page);
+  await page.route("http://127.0.0.1:54321/media/**", (route) =>
+    route.fulfill({
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140"><rect width="100%" height="100%" fill="#60a5fa"/></svg>',
+      contentType: "image/svg+xml",
+    }),
+  );
+  await page.addInitScript(() => {
+    localStorage.setItem("buzz.appearance.linkPreviewStyle", "rich");
+  });
+  await page.goto("/");
+  await page.getByTestId("channel-general").click();
+  await expect(page.getByTestId("chat-title")).toHaveText("general");
+  await waitForMockLiveSubscription(page, "general");
+
+  const timestamp = Math.floor(Date.now() / 1000) - 10;
+  const rootId = await emitMockMessage(
+    page,
+    "renderer parity gallery root",
+    undefined,
+    timestamp,
+  );
+  await emitMockMessage(
+    page,
+    [
+      `reply with spoiler and preview ${previewUrl}`,
+      `![body image](${NO_DIM_WIDE_URL})`,
+      `||![revealed image](${NO_DIM_PORTRAIT_URL})||`,
+    ].join("\n"),
+    rootId,
+    timestamp + 1,
+    undefined,
+    undefined,
+    [
+      [
+        "link-preview",
+        "snapshot",
+        "1",
+        previewUrl,
+        "Preview title",
+        "Example",
+        "Preview description",
+        `http://localhost:3000/media/${IMAGE_SHAS[2]}.png`,
+        IMAGE_SHAS[2],
+        "",
+        "",
+      ],
+    ],
+  );
+  await emitMockMessage(
+    page,
+    [
+      `![ghost nudge image](${NO_DIM_SECOND_URL})`,
+      "```buzz:config-nudge",
+      JSON.stringify({
+        agent_name: "gallery-agent",
+        agent_pubkey: agentPubkey,
+        requirements: [{ surface: "env_key", key: "TEST_KEY" }],
+      }),
+      "```",
+    ].join("\n"),
+    rootId,
+    timestamp + 2,
+    9,
+    undefined,
+    undefined,
+    agentPubkey,
+  );
+
+  await page
+    .locator(
+      `[data-testid="message-thread-summary"][data-thread-head-id="${rootId}"]`,
+    )
+    .click();
+  const replies = page
+    .getByTestId("message-thread-panel")
+    .getByTestId("message-thread-replies");
+  const reply = replies
+    .getByTestId("message-row")
+    .filter({ hasText: "reply with spoiler and preview" });
+  const spoiler = reply.locator(".buzz-spoiler[data-spoiler]");
+  await expect(
+    reply.locator('[data-link-preview="github-pull-request"]'),
+  ).toBeVisible();
+  await expect(
+    reply.locator("[data-link-preview-thumbnail] img"),
+  ).toBeVisible();
+  await spoiler.click();
+  await expect(spoiler).toHaveAttribute("data-revealed", "true");
+  await expect(reply.locator("[data-image-lightbox-trigger]")).toHaveCount(3);
+  await spoiler.getByTestId("message-image-lightbox-trigger").click();
+
+  const dialog = page.getByRole("dialog");
+  const position = dialog.getByRole("status");
+  await expect(position).toHaveText("2 / 3");
+  await expect(
+    dialog.getByRole("img", { name: "revealed image" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "Next image" }).click();
+  await expect(dialog.locator(`img[src*="${IMAGE_SHAS[2]}"]`)).toBeVisible();
+  await expect(position).toHaveText("3 / 3");
+  await expect(
+    dialog.getByRole("img", { name: "ghost nudge image" }),
+  ).toHaveCount(0);
 });
 
 test("adjacent channel messages remain separate image galleries", async ({
