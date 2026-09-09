@@ -9290,18 +9290,32 @@ mod error_outcome_emission_tests {
         config.agent_command = "sh".into();
         config.agent_args = vec!["-c".into(),
             r#"read line; echo '{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":1,"agentInfo":{"name":"test-adapter"}}}'; cat"#.into()];
-        let mut circuits = vec![SlotCircuit { crash_times: vec![], open_until: None, respawn_in_flight: false, model_state: None }];
+        let mut circuits = vec![SlotCircuit {
+            crash_times: vec![],
+            open_until: None,
+            respawn_in_flight: false,
+            model_state: None,
+        }];
         let (tx, mut rx) = mpsc::channel(1);
         let mut tasks = tokio::task::JoinSet::new();
         recycle_idle_workers(&mut pool, &config, &mut circuits, &tx, &mut tasks, None);
-        let rr = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap();
+        let rr = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
         let (mut acp, version, name) = rr.result.unwrap();
         assert_eq!(rr.index, 0);
         assert_eq!(version, 1);
         assert_eq!(name, "test-adapter");
-        assert!(!acp.retention.expired(std::time::Instant::now(), Duration::ZERO, 1));
+        assert!(!acp
+            .retention
+            .expired(std::time::Instant::now(), Duration::ZERO, 1));
         let mut replacement = dummy_agent(0).await;
-        circuits[0].model_state.take().unwrap().restore(&mut replacement);
+        circuits[0]
+            .model_state
+            .take()
+            .unwrap()
+            .restore(&mut replacement);
         assert_eq!(replacement.desired_model.as_deref(), Some("live-override"));
         assert!(replacement.model_overridden);
         assert!(circuits[0].crash_times.is_empty());
